@@ -1,0 +1,6 @@
+mcp-telegram
+*.exe
+session.json
+cache/
+mcp.log
+*.log
