@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log"
+	"os"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -19,13 +21,9 @@ type MessageResult struct {
 	HasImage  bool   `json:"has_image"`
 }
 
-func startMCPServer(
-	ctx context.Context,
-	addr string,
-	tg *TelegramClient,
-	opts Options,
-	logger *JSONLogger,
-) error {
+// buildMCPServer creates and configures the MCPServer with all tools registered.
+// The same server instance is used by both the SSE and stdio transports.
+func buildMCPServer(tg *TelegramClient, logger *JSONLogger) *server.MCPServer {
 	s := server.NewMCPServer(
 		"mcp-telegram",
 		"1.0.0",
@@ -103,6 +101,12 @@ func startMCPServer(
 		return mcp.NewToolResultText(string(textJSON)), nil
 	})
 
+	return s
+}
+
+// startMCPServerSSE starts the HTTP/SSE transport and blocks until ctx is cancelled.
+func startMCPServerSSE(ctx context.Context, addr string, tg *TelegramClient, logger *JSONLogger) error {
+	s := buildMCPServer(tg, logger)
 	sse := server.NewSSEServer(s,
 		server.WithBaseURL(fmt.Sprintf("http://%s", addr)),
 	)
@@ -118,4 +122,17 @@ func startMCPServer(
 	case <-ctx.Done():
 		return nil
 	}
+}
+
+// startMCPServerStdio starts the stdio transport and blocks until ctx is cancelled or stdin closes.
+// In stdio mode all diagnostic output is redirected to stderr so stdout stays clean for the protocol.
+func startMCPServerStdio(ctx context.Context, tg *TelegramClient, logger *JSONLogger) error {
+	s := buildMCPServer(tg, logger)
+
+	stdioSrv := server.NewStdioServer(s)
+
+	// Route the internal error logger to stderr so it doesn't pollute stdout.
+	stdioSrv.SetErrorLogger(log.New(os.Stderr, "[mcp-stdio] ", log.LstdFlags))
+
+	return stdioSrv.Listen(ctx, os.Stdin, os.Stdout)
 }

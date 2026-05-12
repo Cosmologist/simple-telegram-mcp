@@ -96,21 +96,33 @@ export TELEGRAM_APP_HASH=0123456789abcdef0123456789abcdef
 
 | Flag | Default | Description |
 |---|---|---|
-| `-ip` | `127.0.0.1` | IP address to bind the server |
-| `-port` | `64310` | TCP port to bind the server |
+| `-stdio` | `false` | Use stdio transport (Claude Desktop, direct process launch) |
+| `-ip` | `127.0.0.1` | IP address to bind the server *(SSE mode only)* |
+| `-port` | `64310` | TCP port to bind the server *(SSE mode only)* |
 | `-log` | `./mcp.log` | Path to the JSON log file |
 | `-cache` | `./cache` | Directory for downloaded media cache |
 | `-session` | `./session.json` | Path to the Telegram session file |
 
+### Transports
+
+The server supports two MCP transports selectable at startup:
+
+| Mode | Flag | Use case |
+|---|---|---|
+| **stdio** | `-stdio` | Claude Desktop, Cursor, any client that spawns the process directly |
+| **HTTP/SSE** | *(default)* | Zed, remote/shared deployments, custom clients |
+
 ### First run — authentication
 
-On the first run the server performs interactive MTProto authentication via the terminal:
+On the first run the server performs interactive MTProto authentication via the terminal **before** the MCP transport starts — so interactive login works in both stdio and SSE modes:
 
 1. Enter your phone number (with country code, e.g. `+79001234567`).
 2. Enter the confirmation code sent to your Telegram app.
 3. If 2FA is enabled, enter your cloud password.
 
 The session is saved to the file specified by `-session`. Subsequent runs reuse the saved session — no re-authentication is required.
+
+> **Tip for stdio mode:** run the binary once manually (without `-stdio`) to complete authentication, then add `-stdio` for your MCP client config. This keeps the auth prompts away from the protocol stream.
 
 ---
 
@@ -142,16 +154,20 @@ The tool returns up to two MCP content items:
 
 2. **image** *(optional)* — Base64-encoded JPEG, `mimeType: "image/jpeg"`
 
-### Example (Claude Desktop config)
+---
 
-Add to `~/.config/claude/claude_desktop_config.json`:
+## Client configuration examples
+
+### Claude Desktop (stdio)
+
+Add to `~/.config/claude/claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`):
 
 ```json
 {
   "mcpServers": {
     "telegram": {
       "command": "/path/to/mcp-telegram",
-      "args": ["-port", "64310"],
+      "args": ["-stdio", "-session", "/path/to/session.json", "-cache", "/path/to/cache"],
       "env": {
         "TELEGRAM_APP_ID": "12345678",
         "TELEGRAM_APP_HASH": "0123456789abcdef0123456789abcdef"
@@ -161,7 +177,28 @@ Add to `~/.config/claude/claude_desktop_config.json`:
 }
 ```
 
-> **Note:** Claude Desktop uses the stdio transport. For stdio mode, connect directly to the binary. For SSE/HTTP mode (e.g. Cursor, Zed, custom clients), point the client at `http://127.0.0.1:64310/sse`.
+### Cursor / Zed (stdio)
+
+```json
+{
+  "mcpServers": {
+    "telegram": {
+      "command": "/path/to/mcp-telegram",
+      "args": ["-stdio"]
+    }
+  }
+}
+```
+
+### HTTP/SSE (remote or shared)
+
+Start the server:
+
+```bash
+./mcp-telegram -ip 0.0.0.0 -port 64310
+```
+
+Point your client at `http://<host>:64310/sse`.
 
 ---
 
